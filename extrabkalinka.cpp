@@ -1,11 +1,16 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <pthread.h>
+#include <semaphore.h>
 
 #define TAMANHO 3
 
 // vou definir o tabuleiro como uma matriz de caracteres
 char tabuleiro[TAMANHO][TAMANHO];
 
+sem_t vezX;
+sem_t vezO;
+sem_t mutex;
 
 
 // função para mostrar o tabuleiro com a formatação Delamaro style
@@ -91,17 +96,61 @@ int verificarempate(){
 }
 
 
+// vamos criar uma função de jogar
+// nela vai ter as threads e os semáforos
+// aaaaaaaaaaaaaaaaa
+
 
 // main
 int main(){
     int i, j;
+
     for(i = 0; i < 3; i++){
         for(j = 0; j < 3; j++){
-            tabuleiro[i][j] = 'O';
+            tabuleiro[i][j] = 'a';
         }
     }
 
     mostrartabuleiro();
+
+    int a = verificarempate();
+
+    if(a == 1){
+        printf("EMPATOU!");
+    } else if(a == 0){
+        printf("NAO EMPATOU!");
+    } else{
+        printf("TEM ALGO MUITO ERRADO");
+    }
+
+    printf("\n");
+
+    for(i = 0; i < 3; i++){
+        for(j = 0; j < 3; j++){
+            tabuleiro[i][j] = ' ';
+        }
+    }
+    
+    a = verificarempate();
+
+    if(a == 1){
+        printf("EMPATOU!");
+    } else if(a == 0){
+        printf("NAO EMPATOU!");
+    } else{
+        printf("TEM ALGO MUITO ERRADO");
+    }
+
+    printf("\n");
+
+    tabuleiro[0][0] = 'O';
+    tabuleiro[1][1] = 'O';
+    tabuleiro[2][2] = 'O';
+
+    mostrartabuleiro();
+
+    int b = verificarvitoria('O');
+    printf("%d", b);
 
     return 0;
 }
