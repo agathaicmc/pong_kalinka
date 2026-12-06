@@ -7,7 +7,7 @@ TO-DO:
 
 - implementar a bolinha com thread própria
 
-	- <del> bolinha deve ricochetear ao encostar nas raquetes e ao encostar nos limites superior e inferior do board</del>
+	- <del> bolinha deve ricochetear ao encostar nas raquetes e ao encostar nos limites superior e inferior do board</del> **FEITO**
 	- turno reiniciado quando a bolinha sai do board (pela direita ou esquerda)
 	- bolinha deve respawnar no centro, na altura de quem perdeu o turno anterior, indo nesta mesma direção
 
