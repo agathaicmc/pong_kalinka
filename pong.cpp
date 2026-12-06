@@ -11,12 +11,18 @@ using namespace std;
 
 // VARIÁVEIS GLOBAIS
 //******************************************************
-const int LARGURA = 640;
-const int ALTURA = 480;
-const int TAM_X = 10;
-const int TAM_Y = 50;
+const int LARGURA = 800;			// largura do board
+const int ALTURA = 600;				// altura do board (proporção 4:3)
+const int TAM_X = 25;				// largura das raquetes
+const int TAM_Y = 100;				// altura das raquetes
+const int DIST_BORDA = 15;			// comprimento vertical das bordas do mapa
+const int TAM_DIV = 15;				// tamanho de cada quadradinho da divisória
 
-sem_t mutex;	// semáforo que protege j[] (ainda não irei usar pq quero entender oq exatamente ele faz)
+const float VEL_RAQUETE = 400.0f;	// velocidade das raquetes
+const int SLEEP_TIME = 10000;		// 16ms de espera (cerca de 60 passos/s)
+float passo = VEL_RAQUETE * SLEEP_TIME / 1000000.f;
+
+sem_t mutex;	// semáforo que protege j[]
 atomic<bool> rodando(true); // variável booleana atômica (ao que parece ela é thread-safe) 
 //******************************************************
 
@@ -53,15 +59,15 @@ void *threadJogador(void *arg){
 		// entra na região crítica
 		sem_wait(&mutex);
 
-		j[id].y += j[id].d * 4; // atualiza posição da raquete
+		j[id].y += j[id].d * passo; // atualiza posição da raquete
 
 		// checa colisão com a parede
-		if(j[id].y < 0) j[id].y = 0;
-		if(j[id].y > ALTURA - TAM_Y) j[id].y = ALTURA - TAM_Y;
+		if(j[id].y < 0 + DIST_BORDA) j[id].y = 0 + DIST_BORDA;
+		if(j[id].y > ALTURA - TAM_Y - DIST_BORDA) j[id].y = ALTURA - TAM_Y - DIST_BORDA;
 
 		// sai da região crítica
 		sem_post(&mutex);
-		usleep(16000);		// limite de passos por segundo
+		usleep(SLEEP_TIME);		// regulador de velocidade
 	}
 	return nullptr;
 }
@@ -100,11 +106,22 @@ int main(void){
         Jogador copia[2] = {j[0], j[1]};
         sem_post(&mutex);
 
-        // desenhando na tela cada jogador
+        // desenhando a tela
         BeginDrawing();
-        ClearBackground(RAYWHITE);
-        DrawRectangle((int)copia[0].x, (int)copia[0].y, 10, 50, GREEN);
-        DrawRectangle((int)copia[1].x, (int)copia[1].y, 10, 50, RED);
+        ClearBackground(RAYWHITE);	// fundo branco
+
+        // bordas do mapa
+        DrawRectangle(0, 0, LARGURA, DIST_BORDA, BLACK);
+        DrawRectangle(0, ALTURA - DIST_BORDA, LARGURA, DIST_BORDA, BLACK);
+
+        // divisória do mapa
+        for(int i = 0; i < ((ALTURA-DIST_BORDA*2) / TAM_DIV+5); i++){
+        	DrawRectangle(LARGURA/2, DIST_BORDA + 25 * i, TAM_DIV, TAM_DIV, BLACK);
+        }
+
+        // desenhando cada jogador
+        DrawRectangle((int)copia[0].x, (int)copia[0].y, TAM_X, TAM_Y, BLACK);
+        DrawRectangle((int)copia[1].x, (int)copia[1].y, TAM_X, TAM_Y, BLACK);
         EndDrawing();
 
 	}

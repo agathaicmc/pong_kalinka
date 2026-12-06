@@ -1,8 +1,8 @@
 TO-DO:
 
-- desenhar a divisória no centro do board
+<del>- desenhar a divisória no centro do board</del>		**FEITO**
 
-- desenhar limites superior e inferior do board
+<del>- desenhar limites superior e inferior do board</del> 	**FEITO**
 
 
 - implementar a bolinha com thread própria
