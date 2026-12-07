@@ -13,7 +13,7 @@ TO-DO:
 
 - implementar o placar
 	- <del> placar do jogador da esquerda é incrementado quando a bolinha sai pela direita e vice-versa </del> **FEITO**
-	- com 10 pontos um jogador ganha
+	- <del> com 10 pontos um jogador ganha</del> **FEITO**
 	- <del> atributo no jogador, impresso no topo de cada metade do board </del> **FEITO**
 
 

@@ -27,8 +27,11 @@ const float MAX_VEL = 600.0f;		// velocidade máxima da bolinha
 const int SLEEP_TIME = 10000;		// 10ms de espera
 float passo = VEL_RAQUETE * SLEEP_TIME / 1000000.f;
 
-sem_t mutex;		// semáforo que protege o estado compartilhado (j[] e b)
-atomic<bool> rodando(true); // variável booleana atômica (ao que parece ela é thread-safe) 
+sem_t mutex;						// semáforo que protege o estado compartilhado (j[] e b)
+atomic<bool> rodando(true); 		// variável booleana atômica (ao que parece ela é thread-safe)
+bool fimDeJogo = false;				// variável booleana que controla o fim do jogo
+int vencedor = -1;					// jogador que venceu
+const int PONTOS_VITORIA = 10;		// qtd de pontos para vencer o jogo
 
 // definição de classes
 //******************************************************
@@ -75,18 +78,21 @@ void *threadJogador(void *arg){
 	// loop principal da thread: atualiza a posição do jogador id (0 ou 1)
 	while(rodando){
 
-		// entra na região crítica: qualquer acesso de leitura ou escrita em j[] deve ser protegido pelo mutex
-		sem_wait(&mutex);
+		if(!fimDeJogo){
 
-		j[id].y += j[id].d * passo; // atualiza posição da raquete
+			// entra na região crítica: qualquer acesso de leitura ou escrita em j[] deve ser protegido pelo mutex
+			sem_wait(&mutex);
 
-		// checa colisão com a parede
-		if(j[id].y < 0 + DIST_BORDA) j[id].y = 0 + DIST_BORDA;
-		if(j[id].y > ALTURA - TAM_Y - DIST_BORDA) j[id].y = ALTURA - TAM_Y - DIST_BORDA;
+			j[id].y += j[id].d * passo; // atualiza posição da raquete
 
-		// sai da região crítica
-		sem_post(&mutex);
-		usleep(SLEEP_TIME);		// regulador de velocidade
+			// checa colisão com a parede
+			if(j[id].y < 0 + DIST_BORDA) j[id].y = 0 + DIST_BORDA;
+			if(j[id].y > ALTURA - TAM_Y - DIST_BORDA) j[id].y = ALTURA - TAM_Y - DIST_BORDA;
+
+			// sai da região crítica
+			sem_post(&mutex);
+			usleep(SLEEP_TIME);		// regulador de velocidade
+		}
 	}
 	return nullptr;
 }
@@ -96,119 +102,144 @@ void *threadBolinha(void *arg){
 
 	while(rodando){
 
-		// entra na região crítica: qualquer acesso de leitura ou escrita em j[] ou em b deve ser protegido pelo mutex
-		sem_wait(&mutex);
+		// existe ou outro if(!fimDeJogo dentro deste pq é possível q esta variável seja alterada dps de ja entrar neste if)
+		if(!fimDeJogo){
 
-		// incrementos em pixels nas coordenadas x e y
-		float passo_x = b.vel_x * SLEEP_TIME / 1000000.f;
-		float passo_y = b.vel_y * SLEEP_TIME / 1000000.f;
-
-		// calcula nova posição
-		float nx = b.x + passo_x;
-		float ny = b.y + passo_y;
-
-		// colisão com as bordas de cima e de baixo
-		if(ny < 0 + DIST_BORDA){
-			ny = ny - 2 * passo_y;
-			b.vel_y *= -1;
-		}
-
-		if(ny > ALTURA - TAM_BOLINHA - DIST_BORDA){
-			ny = ny - 2 * passo_y;
-			b.vel_y *= -1;
-		}
-
-		// colisão com as raquetes
-		Rectangle bolinha = {nx, ny, TAM_BOLINHA, TAM_BOLINHA};
-		Rectangle raquete_Esq = {j[0].x, j[0].y, TAM_X, TAM_Y};
-		Rectangle raquete_Dir = {j[1].x, j[1].y, TAM_X, TAM_Y};
-
-		if(CheckCollisionRecs(bolinha, raquete_Esq)){
-			nx = nx - 2 * passo_x;	// inverte posição da bolinha
-			b.vel_x *= -1;						// inverte direção da bolinha
-
-			// encontrando centros verticais da bolinha e da raquete:
-			float centro_b_y = ny + TAM_BOLINHA/2;
-			float centro_j_y = j[0].y + TAM_Y/2;
-
-			// posição de colisão relativa ao centro da raquete (-1.0 a 1.0)
-			float pos_colisao = (centro_b_y - centro_j_y)/(TAM_Y/2);
-
-			// atualiza a velocidade vertical
-			b.vel_y = pos_colisao * MAX_VEL;
-
-			// incremento de velocidade a cada colisão capado pela velocidade máxima
-			(b.vel_x * 1.05 > MAX_VEL) ? b.vel_x = MAX_VEL : b.vel_x *= 1.05;
-		}
-
-		if(CheckCollisionRecs(bolinha, raquete_Dir)){
-			nx = nx - 2 * passo_x;	// inverte posição da bolinha
-			b.vel_x *= -1;						// inverte direção da bolinha
-
-			// encontrando centros verticais da bolinha e da raquete:
-			float centro_b_y = ny + TAM_BOLINHA/2;
-			float centro_j_y = j[1].y + TAM_Y/2;
-
-			// posição de colisão relativa ao centro da raquete (-1.0 a 1.0)
-			float pos_colisao = (centro_b_y - centro_j_y)/(TAM_Y/2);
-
-			// atualiza a velocidade vertical
-			b.vel_y = pos_colisao * MAX_VEL;
-
-			// incremento de velocidade horizontal a cada colisão capado pela velocidade máxima
-			(b.vel_x * 1.05 > MAX_VEL) ? b.vel_x = MAX_VEL : b.vel_x *= 1.05;
-		}
-
-		// atualiza de fato as posições
-		b.x = nx;
-		b.y = ny;
-
-		// checagens de pontuações
-
-		if(b.x > LARGURA){
-			// caso a bolinha tenha passado do limite direito, o jogador da esquerda pontua
-			
-			j[0].score++;
-			// sai da região crítica para o sleep (tempo de reset da bolinha)
-			sem_post(&mutex);
-
-			usleep(1000000); 					// espera 1s
-
+			// entra na região crítica: qualquer acesso de leitura ou escrita em j[] ou em b deve ser protegido pelo mutex
 			sem_wait(&mutex);
-			b.vel_x = VEL_INI_BOLA; 			// reseta a velocidade horizontal
-			b.x = LARGURA/2 - TAM_BOLINHA/2; 	// reposiciona a bolinha no centro
 
-			// centro do jogador da direita
-			float centro_j_y = j[1].y + TAM_Y/2;
-			b.y = centro_j_y;					// reposiciona a bolinha na altura do jogador que perdeu o turno
+			// incrementos em pixels nas coordenadas x e y
+			float passo_x = b.vel_x * SLEEP_TIME / 1000000.f;
+			float passo_y = b.vel_y * SLEEP_TIME / 1000000.f;
+
+			// calcula nova posição
+			float nx = b.x + passo_x;
+			float ny = b.y + passo_y;
+
+			// colisão com as bordas de cima e de baixo
+			if(ny < 0 + DIST_BORDA){
+				ny = ny - 2 * passo_y;
+				b.vel_y *= -1;
+			}
+
+			if(ny > ALTURA - TAM_BOLINHA - DIST_BORDA){
+				ny = ny - 2 * passo_y;
+				b.vel_y *= -1;
+			}
+
+			// colisão com as raquetes
+			Rectangle bolinha = {nx, ny, TAM_BOLINHA, TAM_BOLINHA};
+			Rectangle raquete_Esq = {j[0].x, j[0].y, TAM_X, TAM_Y};
+			Rectangle raquete_Dir = {j[1].x, j[1].y, TAM_X, TAM_Y};
+
+			if(CheckCollisionRecs(bolinha, raquete_Esq)){
+				nx = nx - 2 * passo_x;	// inverte posição da bolinha
+				b.vel_x *= -1;						// inverte direção da bolinha
+
+				// encontrando centros verticais da bolinha e da raquete:
+				float centro_b_y = ny + TAM_BOLINHA/2;
+				float centro_j_y = j[0].y + TAM_Y/2;
+
+				// posição de colisão relativa ao centro da raquete (-1.0 a 1.0)
+				float pos_colisao = (centro_b_y - centro_j_y)/(TAM_Y/2);
+
+				// atualiza a velocidade vertical
+				b.vel_y = pos_colisao * MAX_VEL;
+
+				// incremento de velocidade a cada colisão capado pela velocidade máxima
+				(b.vel_x * 1.05 > MAX_VEL) ? b.vel_x = MAX_VEL : b.vel_x *= 1.05;
+			}
+
+			if(CheckCollisionRecs(bolinha, raquete_Dir)){
+				nx = nx - 2 * passo_x;	// inverte posição da bolinha
+				b.vel_x *= -1;						// inverte direção da bolinha
+
+				// encontrando centros verticais da bolinha e da raquete:
+				float centro_b_y = ny + TAM_BOLINHA/2;
+				float centro_j_y = j[1].y + TAM_Y/2;
+
+				// posição de colisão relativa ao centro da raquete (-1.0 a 1.0)
+				float pos_colisao = (centro_b_y - centro_j_y)/(TAM_Y/2);
+
+				// atualiza a velocidade vertical
+				b.vel_y = pos_colisao * MAX_VEL;
+
+				// incremento de velocidade horizontal a cada colisão capado pela velocidade máxima
+				(b.vel_x * 1.05 > MAX_VEL) ? b.vel_x = MAX_VEL : b.vel_x *= 1.05;
+			}
+
+			// atualiza de fato as posições
+			b.x = nx;
+			b.y = ny;
+
+			// checagens de pontuações
+
+			if(b.x > LARGURA){
+				// caso a bolinha tenha passado do limite direito, o jogador da esquerda pontua
+				
+				j[0].score++;
+
+				// caso algum jogador tenha 10 pontos, seta como true a variável de fim de jogo
+				if(j[0].score >= PONTOS_VITORIA){
+					fimDeJogo = true;
+					vencedor = 0;
+				}
+
+				// apenas reinicia a posição da bola caso não seja fim de jogo
+				if(!fimDeJogo){
+
+					// sai da região crítica para o sleep (tempo de reset da bolinha)
+					sem_post(&mutex);
+
+					usleep(1000000); 					// espera 1s
+
+					sem_wait(&mutex);
+					b.vel_x = VEL_INI_BOLA; 			// reseta a velocidade horizontal
+					b.x = LARGURA/2 - TAM_BOLINHA/2; 	// reposiciona a bolinha no centro
+
+					// centro do jogador da direita
+					float centro_j_y = j[1].y + TAM_Y/2;
+					b.y = centro_j_y;					// reposiciona a bolinha na altura do jogador que perdeu o turno
 
 			
-			(centro_j_y > ALTURA/2) ? b.vel_y = VEL_INI_BOLA : b.vel_y = -1*VEL_INI_BOLA;
+					(centro_j_y > ALTURA/2) ? b.vel_y = VEL_INI_BOLA : b.vel_y = -1*VEL_INI_BOLA;
+				}
 
-		}
+			}
 
-		if(b.x < 0 - TAM_BOLINHA){
-			// caso a bolinha tenha passado do limite direito, o jogador da esquerda pontua
-			
-			j[1].score++;
-			// sai da região crítica para o sleep (tempo de reset da bolinha)
+			if(b.x < 0 - TAM_BOLINHA){
+				// caso a bolinha tenha passado do limite direito, o jogador da esquerda pontua
+				
+				j[1].score++;
+
+				// caso algum jogador tenha 10 pontos, seta como true a variável de fim de jogo
+				if(j[1].score >= PONTOS_VITORIA){
+					fimDeJogo = true;
+					vencedor = 1;
+				}
+
+				// apenas reinicia a posição da bola caso não seja fim de jogo
+				if(!fimDeJogo){
+					// sai da região crítica para o sleep (tempo de reset da bolinha)
+					sem_post(&mutex);
+
+					usleep(1000000); 					// espera 1s
+
+					sem_wait(&mutex);
+					b.vel_x = -1*VEL_INI_BOLA; 			// reseta a velocidade horizontal
+					b.x = LARGURA/2 - TAM_BOLINHA/2; 	// reposiciona a bolinha no centro
+
+					// centro do jogador da esquerda
+					float centro_j_y = j[0].y + TAM_Y/2;
+					b.y = centro_j_y;					// reposiciona a bolinha na altura do jogador que perdeu o turno	
+
+					(centro_j_y > ALTURA/2) ? b.vel_y = VEL_INI_BOLA : b.vel_y = -1*VEL_INI_BOLA;
+				}
+			}
+
 			sem_post(&mutex);
-
-			usleep(1000000); 					// espera 1s
-
-			sem_wait(&mutex);
-			b.vel_x = -1*VEL_INI_BOLA; 			// reseta a velocidade horizontal
-			b.x = LARGURA/2 - TAM_BOLINHA/2; 	// reposiciona a bolinha no centro
-
-			// centro do jogador da esquerda
-			float centro_j_y = j[0].y + TAM_Y/2;
-			b.y = centro_j_y;					// reposiciona a bolinha na altura do jogador que perdeu o turno	
-
-			(centro_j_y > ALTURA/2) ? b.vel_y = VEL_INI_BOLA : b.vel_y = -1*VEL_INI_BOLA;
+			usleep(SLEEP_TIME);
 		}
-
-		sem_post(&mutex);
-		usleep(SLEEP_TIME);
 	}
 
 	return nullptr;
@@ -261,6 +292,9 @@ int main(void){
         Jogador copia[2] = {j[0], j[1]};
         Bolinha copia_bolinha = b;
 
+        bool copia_fim = fimDeJogo;
+        int copia_vencedor = vencedor;
+
         sem_post(&mutex);
 
         // desenhando a tela
@@ -291,6 +325,29 @@ int main(void){
 
         // desenhando a bolinha
         DrawRectangle(copia_bolinha.x, copia_bolinha.y, TAM_BOLINHA, TAM_BOLINHA, LIGHTGRAY);
+
+        // mensagem de fim de jogo;
+        if(copia_fim) {
+		    const char *msg = TextFormat("Jogador %d ganhou!", copia_vencedor + 1);
+		    const char *sub = "Pressione ENTER para reiniciar";
+		    Vector2 m  = MeasureTextEx(mono, msg, TAM_SCORE, 0);
+		    Vector2 m2 = MeasureTextEx(mono, sub, TAM_SCORE/2, 0);
+		    DrawTextEx(mono, msg, {(LARGURA - m.x)/2, ALTURA/2 - 40}, TAM_SCORE, 0, WHITE);
+		    DrawTextEx(mono, sub, {(LARGURA - m2.x)/2, ALTURA/2 + 20}, TAM_SCORE/2, 0, WHITE);
+
+		    if(IsKeyPressed(KEY_ENTER)){
+		    	sem_wait(&mutex);
+		    	j[0].score = j[1].score = 0;
+		    	j[0].y = j[1].y = ALTURA/2 - TAM_Y/2;
+		    	b.x = LARGURA/2 - TAM_BOLINHA/2;
+		    	b.y = ALTURA/2 - TAM_BOLINHA/2;
+		    	b.vel_x = VEL_INI_BOLA;
+		    	b.vel_y = 0;
+		    	fimDeJogo = false;
+		    	vencedor = -1;
+		    	sem_post(&mutex);
+		    }
+		}
 
         EndDrawing();
 	}
