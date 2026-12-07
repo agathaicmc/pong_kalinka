@@ -8,13 +8,13 @@ TO-DO:
 - implementar a bolinha com thread própria
 
 	- <del> bolinha deve ricochetear ao encostar nas raquetes e ao encostar nos limites superior e inferior do board</del> **FEITO**
-	- turno reiniciado quando a bolinha sai do board (pela direita ou esquerda)
-	- bolinha deve respawnar no centro, na altura de quem perdeu o turno anterior, indo nesta mesma direção
+	- <del> turno reiniciado quando a bolinha sai do board (pela direita ou esquerda) </del> **FEITO**
+	- <del> bolinha deve respawnar no centro, na altura de quem perdeu o turno anterior, indo nesta mesma direção </del> **FEITO**
 
 - implementar o placar
-	- placar do jogador da esquerda é incrementado quando a bolinha sai pela direita e vice-versa
+	- <del> placar do jogador da esquerda é incrementado quando a bolinha sai pela direita e vice-versa </del> **FEITO**
 	- com 10 pontos um jogador ganha
-	- atributo no jogador, impresso no topo de cada metade do board
+	- <del> atributo no jogador, impresso no topo de cada metade do board </del> **FEITO**
 
 
 

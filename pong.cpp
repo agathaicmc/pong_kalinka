@@ -19,8 +19,9 @@ const int TAM_Y = 100;				// altura das raquetes
 const int DIST_BORDA = 15;			// comprimento vertical das bordas do mapa
 const int TAM_DIV = 15;				// tamanho de cada quadradinho da divisória
 const int TAM_BOLINHA = 15;			// tamanho da bolinha
+const int TAM_SCORE = 60;			// tamanho da fonte da pontuação
 
-const float VEL_RAQUETE = 400.0f;	// velocidade das raquetes
+const float VEL_RAQUETE = 420.0f;	// velocidade das raquetes
 const float VEL_INI_BOLA = 300.f;	// velocidade inicial da bolinha
 const float MAX_VEL = 600.0f;		// velocidade máxima da bolinha
 const int SLEEP_TIME = 10000;		// 16ms de espera (cerca de 60 passos/s)
@@ -38,11 +39,11 @@ class Jogador{
 	public:
 		float x, y;		// posição atual (x não muda, mas existe para desenhar a raquete)
 		float d;		// direçao de movimento desejada
+		int score;		// pontuação do jogador
 
+	// toda a lógica de movimento das raquetes é feita na thread threadJogador
 
-	// espaço para definições de funções adicionais possivelmente necessárias
-
-	Jogador(float X, float Y, float D){x = X; y = Y; d = D;}
+	Jogador(float X, float Y, float D){x = X; y = Y; d = D; score = 0;}
 };
 
 class Bolinha{
@@ -50,7 +51,7 @@ class Bolinha{
 		float x, y;				// posição atual da bolinha
 		float vel_x, vel_y;		// velocidade da bolinha
 
-	// espaço para definições de funções adicionais possivelmente necessárias
+	// toda a lógica da bolinha, incluindo física é feita na thread threadBolinha
 
 	Bolinha(float X, float Y){
 		x = X; y = Y; vel_x = VEL_INI_BOLA; vel_y = 0;
@@ -64,7 +65,7 @@ Jogador j[2] = {
 };
 
 // define posição inicial da bolinha
-Bolinha b = Bolinha(LARGURA/2, ALTURA/2);
+Bolinha b = Bolinha(LARGURA/2 - TAM_BOLINHA/2, ALTURA/2 - TAM_BOLINHA/2);
 
 
 // threads do jogo 
@@ -99,7 +100,6 @@ void *threadBolinha(void *arg){
 	while(rodando){
 
 		// entra na região crítica
-		sem_wait(&mut_bolinha);
 
 		// incrementos em pixels nas coordenadas x e y
 		float passo_x = b.vel_x * SLEEP_TIME / 1000000.f;
@@ -161,12 +161,42 @@ void *threadBolinha(void *arg){
 			(b.vel_x * 1.05 > MAX_VEL) ? b.vel_x = MAX_VEL : b.vel_x *= 1.05;
 		}
 
-		else b.x = nx;
+		// atualiza de fato as posições
 		b.x = nx;
 		b.y = ny;
 
+		// checagens de pontuações
 
-		sem_post(&mut_bolinha);
+		if(b.x > LARGURA){
+			// caso a bolinha tenha passado do limite direito, o jogador da esquerda pontua
+			j[0].score++;
+			usleep(1000000); 					// espera 1s
+			b.vel_x = VEL_INI_BOLA; 			// reseta a velocidade horizontal
+			b.x = LARGURA/2 - TAM_BOLINHA/2; 	// reposiciona a bolinha no centro
+
+			// centro do jogador da direita
+			float centro_j_y = j[1].y + TAM_Y/2;
+			b.y = centro_j_y;					// reposiciona a bolinha na altura do jogador que perdeu o turno
+
+			
+			(centro_j_y > ALTURA/2) ? b.vel_y = VEL_INI_BOLA : b.vel_y = -1*VEL_INI_BOLA;
+
+		}
+
+		if(b.x < 0 - TAM_BOLINHA){
+			// caso a bolinha tenha passado do limite esquerdo, o jogador da direita pontua
+			j[1].score++;
+			usleep(500000); 					// espera meio segundo
+			b.vel_x = -1*VEL_INI_BOLA; 			// reseta a velocidade horizontal
+			b.x = LARGURA/2 - TAM_BOLINHA/2; 	// reposiciona a bolinha no centro
+
+			// centro do jogador da esquerda
+			float centro_j_y = j[0].y + TAM_Y/2;
+			b.y = centro_j_y;					// reposiciona a bolinha na altura do jogador que perdeu o turno	
+
+			(centro_j_y > ALTURA/2) ? b.vel_y = VEL_INI_BOLA : b.vel_y = -1*VEL_INI_BOLA;
+		}
+
 		usleep(SLEEP_TIME);
 	}
 
@@ -195,8 +225,13 @@ int main(void){
 		pthread_create(&t[i], nullptr, threadJogador, &ids[i]);
 	}
 
+	// thread da bolinha
 	pthread_t t_b;
 	pthread_create(&t_b, nullptr, threadBolinha, nullptr);
+
+	// carrega fonte para imprimir pontuação
+	Font mono = LoadFontEx("Assets/DejaVuSansMono.ttf", TAM_SCORE, nullptr, 0);
+    SetTextureFilter(mono.texture, TEXTURE_FILTER_BILINEAR);
 
 
 	// loop principal do jogo
@@ -222,7 +257,7 @@ int main(void){
 
         // divisória do mapa
         for(int i = 0; i < ((ALTURA-DIST_BORDA*2) / TAM_DIV+5); i++){
-        	DrawRectangle(LARGURA/2, DIST_BORDA + 25 * i, TAM_DIV, TAM_DIV, DARKGRAY);
+        	DrawRectangle(LARGURA/2 - TAM_DIV/2, DIST_BORDA + 25 * i, TAM_DIV, TAM_DIV, DARKGRAY);
         }
 
         // bordas do mapa
@@ -232,6 +267,15 @@ int main(void){
         // desenhando cada jogador
         DrawRectangle((int)copia[0].x, (int)copia[0].y, TAM_X, TAM_Y, LIGHTGRAY);
         DrawRectangle((int)copia[1].x, (int)copia[1].y, TAM_X, TAM_Y, LIGHTGRAY);
+
+        // desenhando a pontuação de cada jogador (essa eu não descobri por mim mesma)
+        const char *s0 = TextFormat("%d", copia[0].score);		// texto da pontuação esquerda
+        const char *s1 = TextFormat("%d", copia[1].score);		// texto da pontuação direita
+        Vector2 m0 = MeasureTextEx(mono, s0, TAM_SCORE, 0);		// mede o tamanho do texto segundo estes parâmetros
+
+        // aqui subtrai-se m0.x para caso a pontuação chegue em dois dígitos, não sendo necessário em s1 pois o texto cresce para a direita
+        DrawTextEx(mono, s0, {(float)(LARGURA/2 - TAM_DIV/2 - 30) - m0.x, (float)(10 + DIST_BORDA)}, TAM_SCORE, 0, WHITE);
+        DrawTextEx(mono, s1, {(float)(LARGURA/2 + TAM_DIV/2 + 30), (float)(10 + DIST_BORDA)}, TAM_SCORE, 0, WHITE);
 
         // desenhando a bolinha
         DrawRectangle(b.x, b.y, TAM_BOLINHA, TAM_BOLINHA, LIGHTGRAY);
