@@ -24,11 +24,10 @@ const int TAM_SCORE = 60;			// tamanho da fonte da pontuação
 const float VEL_RAQUETE = 425.0f;	// velocidade das raquetes
 const float VEL_INI_BOLA = 350.f;	// velocidade inicial da bolinha
 const float MAX_VEL = 600.0f;		// velocidade máxima da bolinha
-const int SLEEP_TIME = 10000;		// 16ms de espera (cerca de 60 passos/s)
+const int SLEEP_TIME = 10000;		// 10ms de espera
 float passo = VEL_RAQUETE * SLEEP_TIME / 1000000.f;
 
-sem_t mutex;		// semáforo que protege j[]
-sem_t mut_bolinha;	// semáforo que protege b
+sem_t mutex;		// semáforo que protege o estado compartilhado (j[] e b)
 atomic<bool> rodando(true); // variável booleana atômica (ao que parece ela é thread-safe) 
 
 // definição de classes
@@ -53,9 +52,7 @@ class Bolinha{
 
 	// toda a lógica da bolinha, incluindo física é feita na thread threadBolinha
 
-	Bolinha(float X, float Y){
-		x = X; y = Y; vel_x = VEL_INI_BOLA; vel_y = 0;
-	}
+	Bolinha(float X, float Y){x = X; y = Y; vel_x = VEL_INI_BOLA; vel_y = 0;}
 };
 
 // define posições iniciais para cada jogador
@@ -78,7 +75,7 @@ void *threadJogador(void *arg){
 	// loop principal da thread: atualiza a posição do jogador id (0 ou 1)
 	while(rodando){
 
-		// entra na região crítica
+		// entra na região crítica: qualquer acesso de leitura ou escrita em j[] deve ser protegido pelo mutex
 		sem_wait(&mutex);
 
 		j[id].y += j[id].d * passo; // atualiza posição da raquete
@@ -99,7 +96,8 @@ void *threadBolinha(void *arg){
 
 	while(rodando){
 
-		// entra na região crítica
+		// entra na região crítica: qualquer acesso de leitura ou escrita em j[] ou em b deve ser protegido pelo mutex
+		sem_wait(&mutex);
 
 		// incrementos em pixels nas coordenadas x e y
 		float passo_x = b.vel_x * SLEEP_TIME / 1000000.f;
@@ -119,7 +117,7 @@ void *threadBolinha(void *arg){
 			ny = ny - 2 * passo_y;
 			b.vel_y *= -1;
 		}
-		
+
 		// colisão com as raquetes
 		Rectangle bolinha = {nx, ny, TAM_BOLINHA, TAM_BOLINHA};
 		Rectangle raquete_Esq = {j[0].x, j[0].y, TAM_X, TAM_Y};
@@ -130,7 +128,7 @@ void *threadBolinha(void *arg){
 			b.vel_x *= -1;						// inverte direção da bolinha
 
 			// encontrando centros verticais da bolinha e da raquete:
-			float centro_b_y = b.y + TAM_BOLINHA/2;
+			float centro_b_y = ny + TAM_BOLINHA/2;
 			float centro_j_y = j[0].y + TAM_Y/2;
 
 			// posição de colisão relativa ao centro da raquete (-1.0 a 1.0)
@@ -148,7 +146,7 @@ void *threadBolinha(void *arg){
 			b.vel_x *= -1;						// inverte direção da bolinha
 
 			// encontrando centros verticais da bolinha e da raquete:
-			float centro_b_y = b.y + TAM_BOLINHA/2;
+			float centro_b_y = ny + TAM_BOLINHA/2;
 			float centro_j_y = j[1].y + TAM_Y/2;
 
 			// posição de colisão relativa ao centro da raquete (-1.0 a 1.0)
@@ -169,8 +167,14 @@ void *threadBolinha(void *arg){
 
 		if(b.x > LARGURA){
 			// caso a bolinha tenha passado do limite direito, o jogador da esquerda pontua
+			
 			j[0].score++;
+			// sai da região crítica para o sleep (tempo de reset da bolinha)
+			sem_post(&mutex);
+
 			usleep(1000000); 					// espera 1s
+
+			sem_wait(&mutex);
 			b.vel_x = VEL_INI_BOLA; 			// reseta a velocidade horizontal
 			b.x = LARGURA/2 - TAM_BOLINHA/2; 	// reposiciona a bolinha no centro
 
@@ -184,9 +188,15 @@ void *threadBolinha(void *arg){
 		}
 
 		if(b.x < 0 - TAM_BOLINHA){
-			// caso a bolinha tenha passado do limite esquerdo, o jogador da direita pontua
+			// caso a bolinha tenha passado do limite direito, o jogador da esquerda pontua
+			
 			j[1].score++;
+			// sai da região crítica para o sleep (tempo de reset da bolinha)
+			sem_post(&mutex);
+
 			usleep(1000000); 					// espera 1s
+
+			sem_wait(&mutex);
 			b.vel_x = -1*VEL_INI_BOLA; 			// reseta a velocidade horizontal
 			b.x = LARGURA/2 - TAM_BOLINHA/2; 	// reposiciona a bolinha no centro
 
@@ -197,6 +207,7 @@ void *threadBolinha(void *arg){
 			(centro_j_y > ALTURA/2) ? b.vel_y = VEL_INI_BOLA : b.vel_y = -1*VEL_INI_BOLA;
 		}
 
+		sem_post(&mutex);
 		usleep(SLEEP_TIME);
 	}
 
@@ -213,7 +224,6 @@ int main(void){
 	InitWindow(LARGURA, ALTURA, "pong");	// tamanho da janela
 	SetTargetFPS(60);						// FPS desejado
 	sem_init(&mutex, 0, 1);					// inicializa o semáforo mutex
-	sem_init(&mut_bolinha, 0, 1);			// inicializa o semáforo mutex da bolinha
 
 
 	// inicialização das threads
@@ -241,13 +251,15 @@ int main(void){
 		int d0 = IsKeyDown(KEY_S) - IsKeyDown(KEY_W);
 		int d1 = IsKeyDown(KEY_DOWN) - IsKeyDown(KEY_UP); // iskeydownkeydown
 
-        // passando a leitura atual para cada objeto jogador
+        // entra na região crítica: qualquer acesso de leitura ou escrita em j[] deve ser protegido pelo mutex
         sem_wait(&mutex);
 
+        // passando a leitura atual para cada objeto jogador
         j[0].d = d0;
         j[1].d = d1;
         // cópia p desenhar
         Jogador copia[2] = {j[0], j[1]};
+        Bolinha copia_bolinha = b;
 
         sem_post(&mutex);
 
@@ -278,7 +290,7 @@ int main(void){
         DrawTextEx(mono, s1, {(float)(LARGURA/2 + TAM_DIV/2 + 30), (float)(10 + DIST_BORDA)}, TAM_SCORE, 0, WHITE);
 
         // desenhando a bolinha
-        DrawRectangle(b.x, b.y, TAM_BOLINHA, TAM_BOLINHA, LIGHTGRAY);
+        DrawRectangle(copia_bolinha.x, copia_bolinha.y, TAM_BOLINHA, TAM_BOLINHA, LIGHTGRAY);
 
         EndDrawing();
 	}
@@ -293,7 +305,6 @@ int main(void){
 	pthread_join(t_b, nullptr);
 	// destroi o semáforo utilizado
 	sem_destroy(&mutex);
-	sem_destroy(&mut_bolinha);
 
 	CloseWindow();
 
