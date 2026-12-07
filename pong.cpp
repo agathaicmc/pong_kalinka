@@ -21,8 +21,8 @@ const int TAM_DIV = 15;				// tamanho de cada quadradinho da divisória
 const int TAM_BOLINHA = 15;			// tamanho da bolinha
 const int TAM_SCORE = 60;			// tamanho da fonte da pontuação
 
-const float VEL_RAQUETE = 420.0f;	// velocidade das raquetes
-const float VEL_INI_BOLA = 300.f;	// velocidade inicial da bolinha
+const float VEL_RAQUETE = 425.0f;	// velocidade das raquetes
+const float VEL_INI_BOLA = 350.f;	// velocidade inicial da bolinha
 const float MAX_VEL = 600.0f;		// velocidade máxima da bolinha
 const int SLEEP_TIME = 10000;		// 16ms de espera (cerca de 60 passos/s)
 float passo = VEL_RAQUETE * SLEEP_TIME / 1000000.f;
@@ -186,7 +186,7 @@ void *threadBolinha(void *arg){
 		if(b.x < 0 - TAM_BOLINHA){
 			// caso a bolinha tenha passado do limite esquerdo, o jogador da direita pontua
 			j[1].score++;
-			usleep(500000); 					// espera meio segundo
+			usleep(1000000); 					// espera 1s
 			b.vel_x = -1*VEL_INI_BOLA; 			// reseta a velocidade horizontal
 			b.x = LARGURA/2 - TAM_BOLINHA/2; 	// reposiciona a bolinha no centro
 
