@@ -2,3 +2,7 @@ testes/
 *
 !*.*
 !Assets/
+*.txt
+*.pdf
+*.mp4
+*.zip
